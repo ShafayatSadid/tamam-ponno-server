@@ -2,6 +2,7 @@
 const express = require("express");
 const { ObjectId } = require("mongodb");
 const { getCollection } = require("../lib/db");
+const { verifyToken, requireAdmin } = require("../middleware/auth");
 
 const router = express.Router();
 
@@ -75,20 +76,21 @@ router.get("/:slug", async (req, res) => {
 });
 
 // POST /products — নতুন প্রোডাক্ট
-// TODO: পরে requireAdmin middleware যোগ করবেন
-router.post("/", async (req, res) => {
+router.post("/", verifyToken, requireAdmin, async (req, res) => {
   try {
     const {
       name,
       slug,
       category,
       price,
+      oldPrice,
       stock,
       images,
       description,
       featured,
       newArrival,
       bestSeller,
+      variants, // নতুন: ভ্যারিয়েন্ট অ্যারে
     } = req.body;
 
     // Required field check
@@ -103,9 +105,32 @@ router.post("/", async (req, res) => {
       return res.status(400).send({ message: "Invalid price" });
     }
 
-    const stockNum = stock !== undefined ? Number(stock) : 0;
-    if (isNaN(stockNum) || stockNum < 0) {
-      return res.status(400).send({ message: "Invalid stock" });
+    // Old Price হ্যান্ডলিং
+    let oldPriceNum = null;
+    if (oldPrice !== undefined && oldPrice !== null && oldPrice !== "") {
+      oldPriceNum = Number(oldPrice);
+      if (isNaN(oldPriceNum) || oldPriceNum <= priceNum) {
+        return res.status(400).send({ message: "Old price must be greater than current price" });
+      }
+    }
+
+    // Stock এবং Variants হ্যান্ডলিং
+    let stockNum = 0;
+    let variantsArray = [];
+
+    if (Array.isArray(variants) && variants.length > 0) {
+      // যদি ভ্যারিয়েন্ট থাকে, তবে মোট স্টক হবে সব ভ্যারিয়েন্টের যোগফল
+      variantsArray = variants.map((v) => ({
+        size: String(v.size).trim().toUpperCase(),
+        stock: Number(v.stock) || 0,
+      }));
+      stockNum = variantsArray.reduce((acc, curr) => acc + curr.stock, 0);
+    } else {
+      // যদি ভ্যারিয়েন্ট না থাকে, তবে সাধারণ স্টক
+      stockNum = stock !== undefined ? Number(stock) : 0;
+      if (isNaN(stockNum) || stockNum < 0) {
+        return res.status(400).send({ message: "Invalid stock" });
+      }
     }
 
     // Category আছে কিনা চেক
@@ -128,7 +153,9 @@ router.post("/", async (req, res) => {
       slug,
       category,
       price: priceNum,
+      oldPrice: oldPriceNum,
       stock: stockNum,
+      variants: variantsArray,
       images: Array.isArray(images) ? images : [],
       description: description || "",
       rating: 0,
@@ -152,8 +179,7 @@ router.post("/", async (req, res) => {
 });
 
 // PATCH /products/:id — আপডেট
-// TODO: পরে requireAdmin middleware যোগ করবেন
-router.patch("/:id", async (req, res) => {
+router.patch("/:id", verifyToken, requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
 
@@ -162,13 +188,20 @@ router.patch("/:id", async (req, res) => {
     }
 
     const collection = await getCollection("products");
+    const existingProduct = await collection.findOne({ _id: new ObjectId(id) });
+
+    if (!existingProduct) {
+      return res.status(404).send({ message: "Product not found" });
+    }
 
     const allowed = [
       "name",
       "slug",
       "category",
       "price",
+      "oldPrice",
       "stock",
+      "variants",
       "images",
       "description",
       "rating",
@@ -186,19 +219,53 @@ router.patch("/:id", async (req, res) => {
       return res.status(400).send({ message: "No fields to update" });
     }
 
-    // Number convert
+    // Number convert & validation
     if (updateDoc.price !== undefined) {
       updateDoc.price = Number(updateDoc.price);
       if (isNaN(updateDoc.price) || updateDoc.price < 0) {
         return res.status(400).send({ message: "Invalid price" });
       }
     }
-    if (updateDoc.stock !== undefined) {
+
+    if (updateDoc.oldPrice !== undefined) {
+      if (updateDoc.oldPrice === null || updateDoc.oldPrice === "") {
+        updateDoc.oldPrice = null;
+      } else {
+        updateDoc.oldPrice = Number(updateDoc.oldPrice);
+        const currentPrice = updateDoc.price !== undefined ? updateDoc.price : existingProduct.price;
+        if (isNaN(updateDoc.oldPrice) || updateDoc.oldPrice <= currentPrice) {
+          return res.status(400).send({ message: "Old price must be greater than current price" });
+        }
+      }
+    }
+
+    // Variants এবং Stock হ্যান্ডলিং
+    if (updateDoc.variants !== undefined) {
+      if (Array.isArray(updateDoc.variants) && updateDoc.variants.length > 0) {
+        updateDoc.variants = updateDoc.variants.map((v) => ({
+          size: String(v.size).trim().toUpperCase(),
+          stock: Number(v.stock) || 0,
+        }));
+        // ভ্যারিয়েন্ট আপডেট হলে মেইন স্টকও অটো আপডেট হবে
+        updateDoc.stock = updateDoc.variants.reduce((acc, curr) => acc + curr.stock, 0);
+      } else {
+        // যদি ভ্যারিয়েন্ট খালি অ্যারে পাঠানো হয়, তবে মেইন স্টক আপডেট হবে
+        updateDoc.variants = [];
+        if (updateDoc.stock !== undefined) {
+          updateDoc.stock = Number(updateDoc.stock);
+          if (isNaN(updateDoc.stock) || updateDoc.stock < 0) {
+            return res.status(400).send({ message: "Invalid stock" });
+          }
+        }
+      }
+    } else if (updateDoc.stock !== undefined) {
+      // যদি শুধু স্টক আপডেট করা হয় (ভ্যারিয়েন্ট ছাড়া)
       updateDoc.stock = Number(updateDoc.stock);
       if (isNaN(updateDoc.stock) || updateDoc.stock < 0) {
         return res.status(400).send({ message: "Invalid stock" });
       }
     }
+
     if (updateDoc.rating !== undefined) {
       updateDoc.rating = Number(updateDoc.rating);
     }
@@ -230,10 +297,6 @@ router.patch("/:id", async (req, res) => {
       { $set: updateDoc }
     );
 
-    if (result.matchedCount === 0) {
-      return res.status(404).send({ message: "Product not found" });
-    }
-
     const updated = await collection.findOne({ _id: new ObjectId(id) });
     res.send({ message: "Product updated", product: updated });
   } catch (err) {
@@ -243,8 +306,7 @@ router.patch("/:id", async (req, res) => {
 });
 
 // DELETE /products/:id
-// TODO: পরে requireAdmin middleware যোগ করবেন
-router.delete("/:id", async (req, res) => {
+router.delete("/:id", verifyToken, requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
 
