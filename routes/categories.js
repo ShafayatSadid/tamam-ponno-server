@@ -42,7 +42,8 @@ router.get("/:slug", async (req, res) => {
 // POST /categories — নতুন ক্যাটাগরি
 router.post("/", requireAdmin, async (req, res) => {
   try {
-    const { name, slug, image, description } = req.body;
+    // ১. req.body চেক করা হলো
+    const { name, slug, image, description } = req.body || {};
 
     if (!name || !slug) {
       return res.status(400).send({ message: "name and slug required" });
@@ -55,10 +56,13 @@ router.post("/", requireAdmin, async (req, res) => {
       return res.status(409).send({ message: "Slug already exists" });
     }
 
+    // ২. ইমেজ না থাকলে ডিফল্ট প্লেসহোল্ডার
+    const defaultImage = "https://placehold.co/600x800?text=No+Image";
+
     const newCategory = {
       name,
       slug,
-      image: image || "",
+      image: image || defaultImage,
       description: description || "",
       createdAt: new Date(),
     };
@@ -77,7 +81,7 @@ router.post("/", requireAdmin, async (req, res) => {
 });
 
 // PATCH /categories/:id — আপডেট
-router.patch("/:id",requireAdmin, async (req, res) => {
+router.patch("/:id", requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
 
@@ -87,8 +91,9 @@ router.patch("/:id",requireAdmin, async (req, res) => {
 
     const collection = await getCollection("categories");
 
-    // শুধু allowed ফিল্ড নিন
-    const { name, slug, image, description } = req.body;
+    // ১. req.body চেক করা হলো
+    const { name, slug, image, description } = req.body || {};
+    
     const updateDoc = {};
     if (name !== undefined) updateDoc.name = name;
     if (slug !== undefined) updateDoc.slug = slug;
@@ -128,7 +133,7 @@ router.patch("/:id",requireAdmin, async (req, res) => {
 });
 
 // DELETE /categories/:id
-router.delete("/:id",requireAdmin, async (req, res) => {
+router.delete("/:id", requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
 
@@ -136,12 +141,29 @@ router.delete("/:id",requireAdmin, async (req, res) => {
       return res.status(400).send({ message: "Invalid id" });
     }
 
-    const collection = await getCollection("categories");
-    const result = await collection.deleteOne({ _id: new ObjectId(id) });
+    const categoriesCollection = await getCollection("categories");
+    const productsCollection = await getCollection("products");
 
-    if (result.deletedCount === 0) {
+    // ৩. চেক করা হচ্ছে ক্যাটাগরিতে কোনো প্রোডাক্ট আছে কিনা
+    // ধরে নিচ্ছি products কালেকশনে 'category' ফিল্ডে ক্যাটাগরির slug বা id সেভ হয়
+    const category = await categoriesCollection.findOne({ _id: new ObjectId(id) });
+    
+    if (!category) {
       return res.status(404).send({ message: "Category not found" });
     }
+
+    const productCount = await productsCollection.countDocuments({
+      category: category.slug, // অথবা category._id যদি আইডি দিয়ে রিলেশন করেন
+    });
+
+    if (productCount > 0) {
+      return res.status(400).send({ 
+        message: `Cannot delete category. ${productCount} products are associated with it.` 
+      });
+    }
+
+    // প্রোডাক্ট না থাকলে ডিলিট করবে
+    const result = await categoriesCollection.deleteOne({ _id: new ObjectId(id) });
 
     res.send({ message: "Category deleted", deletedId: id });
   } catch (err) {
