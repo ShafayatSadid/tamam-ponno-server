@@ -357,5 +357,88 @@ router.delete("/coupons/:id", verifyToken, requireAdmin, async (req, res) => {
 });
 
 
+// ─────────────────────────────────────────────────────────────
+// GET /admin/reviews — সব রিভিউ (Approved + Pending)
+// ─────────────────────────────────────────────────────────────
+router.get("/reviews", verifyToken, requireAdmin, async (req, res) => {
+  try {
+    const reviewsCollection = await getCollection("reviews");
+    const reviews = await reviewsCollection
+      .find({})
+      .sort({ createdAt: -1 })
+      .toArray();
+    res.send(reviews);
+  } catch (err) {
+    console.error("GET /admin/reviews error:", err);
+    res.status(500).send({ message: "Server error" });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────
+// PATCH /admin/reviews/:id — Approve / Reject / Edit
+// ─────────────────────────────────────────────────────────────
+router.patch("/reviews/:id", verifyToken, requireAdmin, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { isApproved, name, profession, review, rating } = req.body || {};
+
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).send({ message: "Invalid id" });
+    }
+
+    const reviewsCollection = await getCollection("reviews");
+
+    const updateDoc = {};
+    if (isApproved !== undefined) updateDoc.isApproved = Boolean(isApproved);
+    if (name !== undefined) updateDoc.name = name;
+    if (profession !== undefined) updateDoc.profession = profession;
+    if (review !== undefined) updateDoc.review = review;
+    if (rating !== undefined) updateDoc.rating = Number(rating);
+
+    if (Object.keys(updateDoc).length === 0) {
+      return res.status(400).send({ message: "No fields to update" });
+    }
+
+    const result = await reviewsCollection.updateOne(
+      { _id: new ObjectId(id) },
+      { $set: updateDoc }
+    );
+
+    if (result.matchedCount === 0) {
+      return res.status(404).send({ message: "Review not found" });
+    }
+
+    const updated = await reviewsCollection.findOne({ _id: new ObjectId(id) });
+    res.send({ message: "রিভিউ আপডেট হয়েছে", review: updated });
+  } catch (err) {
+    console.error("PATCH /admin/reviews/:id error:", err);
+    res.status(500).send({ message: "Server error" });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────
+// DELETE /admin/reviews/:id — রিভিউ ডিলিট
+// ─────────────────────────────────────────────────────────────
+router.delete("/reviews/:id", verifyToken, requireAdmin, async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).send({ message: "Invalid id" });
+    }
+
+    const reviewsCollection = await getCollection("reviews");
+    const result = await reviewsCollection.deleteOne({ _id: new ObjectId(id) });
+
+    if (result.deletedCount === 0) {
+      return res.status(404).send({ message: "Review not found" });
+    }
+
+    res.send({ message: "রিভিউ ডিলিট হয়েছে", deletedId: id });
+  } catch (err) {
+    console.error("DELETE /admin/reviews/:id error:", err);
+    res.status(500).send({ message: "Server error" });
+  }
+});
+
 
 module.exports = router;

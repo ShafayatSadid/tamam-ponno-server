@@ -10,6 +10,7 @@ const { connectDB } = require("./lib/db");
 const categoriesRouter = require("./routes/categories");
 const productsRouter = require("./routes/products");
 const adminRouter = require("./routes/admin");
+const reviewsRouter = require("./routes/reviews");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -26,6 +27,7 @@ app.get("/", (req, res) => {
 app.use("/categories", categoriesRouter);
 app.use("/products", productsRouter);
 app.use("/admin", adminRouter);
+app.use("/reviews", reviewsRouter);
 
 // Connect DB, তারপর listen
 connectDB()
