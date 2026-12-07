@@ -2,7 +2,7 @@
 const express = require("express");
 const { ObjectId } = require("mongodb");
 const { getCollection } = require("../lib/db");
-const { requireAdmin } = require("../middleware/auth");
+const { verifyToken, requireAdmin } = require("../middleware/auth"); // ✅ verifyToken যোগ করা হলো
 
 const router = express.Router();
 
@@ -40,10 +40,10 @@ router.get("/:slug", async (req, res) => {
 });
 
 // POST /categories — নতুন ক্যাটাগরি
-router.post("/", requireAdmin, async (req, res) => {
+router.post("/", verifyToken, requireAdmin, async (req, res) => { // ✅ verifyToken যোগ
   try {
     // ১. req.body চেক করা হলো
-    const { name, slug, image, description } = req.body || {};
+    const { name, nameBn, slug, image, description } = req.body || {};
 
     if (!name || !slug) {
       return res.status(400).send({ message: "name and slug required" });
@@ -61,6 +61,7 @@ router.post("/", requireAdmin, async (req, res) => {
 
     const newCategory = {
       name,
+      nameBn: nameBn || "", // ✅ বাংলা নাম যোগ
       slug,
       image: image || defaultImage,
       description: description || "",
@@ -81,7 +82,7 @@ router.post("/", requireAdmin, async (req, res) => {
 });
 
 // PATCH /categories/:id — আপডেট
-router.patch("/:id", requireAdmin, async (req, res) => {
+router.patch("/:id", verifyToken, requireAdmin, async (req, res) => { // ✅ verifyToken যোগ
   try {
     const { id } = req.params;
 
@@ -92,10 +93,11 @@ router.patch("/:id", requireAdmin, async (req, res) => {
     const collection = await getCollection("categories");
 
     // ১. req.body চেক করা হলো
-    const { name, slug, image, description } = req.body || {};
+    const { name, nameBn, slug, image, description } = req.body || {};
     
     const updateDoc = {};
     if (name !== undefined) updateDoc.name = name;
+    if (nameBn !== undefined) updateDoc.nameBn = nameBn; // ✅ বাংলা নাম আপডেট
     if (slug !== undefined) updateDoc.slug = slug;
     if (image !== undefined) updateDoc.image = image;
     if (description !== undefined) updateDoc.description = description;
@@ -133,7 +135,7 @@ router.patch("/:id", requireAdmin, async (req, res) => {
 });
 
 // DELETE /categories/:id
-router.delete("/:id", requireAdmin, async (req, res) => {
+router.delete("/:id", verifyToken, requireAdmin, async (req, res) => { // ✅ verifyToken যোগ
   try {
     const { id } = req.params;
 
@@ -144,8 +146,6 @@ router.delete("/:id", requireAdmin, async (req, res) => {
     const categoriesCollection = await getCollection("categories");
     const productsCollection = await getCollection("products");
 
-    // ৩. চেক করা হচ্ছে ক্যাটাগরিতে কোনো প্রোডাক্ট আছে কিনা
-    // ধরে নিচ্ছি products কালেকশনে 'category' ফিল্ডে ক্যাটাগরির slug বা id সেভ হয়
     const category = await categoriesCollection.findOne({ _id: new ObjectId(id) });
     
     if (!category) {
@@ -153,7 +153,7 @@ router.delete("/:id", requireAdmin, async (req, res) => {
     }
 
     const productCount = await productsCollection.countDocuments({
-      category: category.slug, // অথবা category._id যদি আইডি দিয়ে রিলেশন করেন
+      category: category.slug,
     });
 
     if (productCount > 0) {
@@ -162,7 +162,6 @@ router.delete("/:id", requireAdmin, async (req, res) => {
       });
     }
 
-    // প্রোডাক্ট না থাকলে ডিলিট করবে
     const result = await categoriesCollection.deleteOne({ _id: new ObjectId(id) });
 
     res.send({ message: "Category deleted", deletedId: id });

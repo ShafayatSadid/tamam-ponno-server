@@ -231,4 +231,131 @@ router.delete("/reviews/:id", verifyToken, requireAdmin, async (req, res) => {
     }
 });
 
+// ─────────────────────────────────────────────────────────────
+// GET /admin/coupons — সব কুপন আনা
+// ─────────────────────────────────────────────────────────────
+router.get("/coupons", verifyToken, requireAdmin, async (req, res) => {
+  try {
+    const couponsCollection = await getCollection("coupons");
+    const coupons = await couponsCollection
+      .find({})
+      .sort({ createdAt: -1 })
+      .toArray();
+    res.send(coupons);
+  } catch (err) {
+    console.error("GET /admin/coupons error:", err);
+    res.status(500).send({ message: "Server error" });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────
+// POST /admin/coupons — নতুন কুপন তৈরি
+// ─────────────────────────────────────────────────────────────
+router.post("/coupons", verifyToken, requireAdmin, async (req, res) => {
+  try {
+    const { code, discountType, discountValue, minPurchase, expiryDate } = req.body || {};
+
+    if (!code || !discountType || discountValue === undefined) {
+      return res.status(400).send({ message: "code, discountType and discountValue are required" });
+    }
+
+    const couponsCollection = await getCollection("coupons");
+
+    // কোড ডুপ্লিকেট চেক
+    const existing = await couponsCollection.findOne({ code: code.toUpperCase() });
+    if (existing) {
+      return res.status(409).send({ message: "এই কোডটি আগেই ব্যবহার করা হয়েছে" });
+    }
+
+    const newCoupon = {
+      code: code.trim().toUpperCase(),
+      discountType: discountType, // "percentage" বা "fixed"
+      discountValue: Number(discountValue),
+      minPurchase: Number(minPurchase) || 0,
+      expiryDate: expiryDate ? new Date(expiryDate) : null,
+      isActive: true,
+      createdAt: new Date(),
+    };
+
+    const result = await couponsCollection.insertOne(newCoupon);
+
+    res.status(201).send({
+      message: "কুপন তৈরি হয়েছে",
+      insertedId: result.insertedId,
+      coupon: { _id: result.insertedId, ...newCoupon },
+    });
+  } catch (err) {
+    console.error("POST /admin/coupons error:", err);
+    res.status(500).send({ message: "Server error" });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────
+// PATCH /admin/coupons/:id — কুপন আপডেট বা স্ট্যাটাস টগল
+// ─────────────────────────────────────────────────────────────
+router.patch("/coupons/:id", verifyToken, requireAdmin, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { discountType, discountValue, minPurchase, expiryDate, isActive } = req.body || {};
+
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).send({ message: "Invalid id" });
+    }
+
+    const couponsCollection = await getCollection("coupons");
+
+    const updateDoc = {};
+    if (discountType !== undefined) updateDoc.discountType = discountType;
+    if (discountValue !== undefined) updateDoc.discountValue = Number(discountValue);
+    if (minPurchase !== undefined) updateDoc.minPurchase = Number(minPurchase);
+    if (expiryDate !== undefined) updateDoc.expiryDate = expiryDate ? new Date(expiryDate) : null;
+    if (isActive !== undefined) updateDoc.isActive = Boolean(isActive);
+
+    if (Object.keys(updateDoc).length === 0) {
+      return res.status(400).send({ message: "No fields to update" });
+    }
+
+    const result = await couponsCollection.updateOne(
+      { _id: new ObjectId(id) },
+      { $set: updateDoc }
+    );
+
+    if (result.matchedCount === 0) {
+      return res.status(404).send({ message: "Coupon not found" });
+    }
+
+    const updated = await couponsCollection.findOne({ _id: new ObjectId(id) });
+    res.send({ message: "কুপন আপডেট হয়েছে", coupon: updated });
+  } catch (err) {
+    console.error("PATCH /admin/coupons/:id error:", err);
+    res.status(500).send({ message: "Server error" });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────
+// DELETE /admin/coupons/:id — কুপন ডিলিট
+// ─────────────────────────────────────────────────────────────
+router.delete("/coupons/:id", verifyToken, requireAdmin, async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).send({ message: "Invalid id" });
+    }
+
+    const couponsCollection = await getCollection("coupons");
+    const result = await couponsCollection.deleteOne({ _id: new ObjectId(id) });
+
+    if (result.deletedCount === 0) {
+      return res.status(404).send({ message: "Coupon not found" });
+    }
+
+    res.send({ message: "কুপন ডিলিট হয়েছে", deletedId: id });
+  } catch (err) {
+    console.error("DELETE /admin/coupons/:id error:", err);
+    res.status(500).send({ message: "Server error" });
+  }
+});
+
+
+
 module.exports = router;

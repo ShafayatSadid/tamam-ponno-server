@@ -57,10 +57,19 @@ router.get("/", async (req, res) => {
   }
 });
 
-// GET /products/:slug — একক প্রোডাক্ট
+// ✅ ১. GET /products/:id (Admin Edit-এর জন্য) — এটা আগে থাকতে হবে
+
+
+// ✅ ২. GET /products/:slug — এটা পরে থাকবে
 router.get("/:slug", async (req, res) => {
   try {
     const { slug } = req.params;
+    
+    // যদি আইডি না হয়ে slug হয়, তবেই এই রাউটে আসবে
+    if (ObjectId.isValid(slug)) {
+        return res.status(400).send({ message: "Invalid slug" });
+    }
+
     const collection = await getCollection("products");
     const product = await collection.findOne({ slug });
 

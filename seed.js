@@ -15,12 +15,12 @@ if (!uri) {
 const client = new MongoClient(uri);
 
 const categoriesData = [
-  { name: "Jubba", slug: "jubba", image: "/images/jubba.jpg" },
-  { name: "Panjabi", slug: "panjabi", image: "/images/panjabi.jpg" },
-  { name: "Borkha", slug: "borkha", image: "/images/borkha.jpg" },
-  { name: "T-Shirt", slug: "t-shirt", image: "/images/tshirt.jpg" },
-  { name: "Abaya", slug: "abaya", image: "/images/abaya.jpg" },
-  { name: "Pant", slug: "pant", image: "/images/pant.jpg" },
+  { name: "Jubba", nameBn: "জুব্বা", slug: "jubba", image: "/images/jubba.jpg" },
+  { name: "Panjabi", nameBn: "পাঞ্জাবি", slug: "panjabi", image: "/images/panjabi.jpg" },
+  { name: "Borkha", nameBn: "বোরখা", slug: "borkha", image: "/images/borkha.jpg" },
+  { name: "T-Shirt", nameBn: "টি-শার্ট", slug: "t-shirt", image: "/images/tshirt.jpg" },
+  { name: "Abaya", nameBn: "আবায়া", slug: "abaya", image: "/images/abaya.jpg" },
+  { name: "Pant", nameBn: "প্যান্ট", slug: "pant", image: "/images/pant.jpg" },
 ];
 
 // ২০টি ডামি প্রোডাক্টের ডাটা
@@ -307,16 +307,12 @@ async function seedDatabase() {
     const categoriesCollection = db.collection("categories");
     const productsCollection = db.collection("products");
 
-    // ১. ক্যাটাগরি চেক এবং ইনসার্ট (যদি না থাকে)
-    const existingCategories = await categoriesCollection.countDocuments();
-    if (existingCategories === 0) {
-      await categoriesCollection.insertMany(categoriesData);
-      console.log("Categories seeded!");
-    } else {
-      console.log("Categories already exist, skipping...");
-    }
+    // ১. আগের ক্যাটাগরি মুছে নতুন বাংলা নামসহ সেভ করা
+    await categoriesCollection.deleteMany({});
+    await categoriesCollection.insertMany(categoriesData);
+    console.log("Categories seeded with Bangla names!");
 
-    // ২. প্রোডাক্ট ক্লিন করা (আগের ডাটা থাকলে মুছে ফেলা)
+    // ২. প্রোডাক্ট ক্লিন করা
     await productsCollection.deleteMany({});
     console.log("Old products cleared.");
 
