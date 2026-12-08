@@ -11,6 +11,7 @@ const categoriesRouter = require("./routes/categories");
 const productsRouter = require("./routes/products");
 const adminRouter = require("./routes/admin");
 const reviewsRouter = require("./routes/reviews");
+const couponsRouter = require("./routes/coupons");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -28,6 +29,7 @@ app.use("/categories", categoriesRouter);
 app.use("/products", productsRouter);
 app.use("/admin", adminRouter);
 app.use("/reviews", reviewsRouter);
+app.use("/coupons", couponsRouter);
 
 // Connect DB, তারপর listen
 connectDB()
