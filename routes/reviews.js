@@ -1,10 +1,11 @@
 // routes/reviews.js
 const express = require("express");
 const { getCollection } = require("../lib/db");
+const { reviewLimiter } = require("../middleware/rateLimiter");
 const router = express.Router();
 
 // POST /reviews — কাস্টমারের রিভিউ সাবমিট (পাবলিক)
-router.post("/", async (req, res) => {
+router.post("/", reviewLimiter, async (req, res) => {
   try {
     const { name, profession, review, rating, image } = req.body || {};
 
